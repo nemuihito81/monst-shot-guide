@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>モンスト 予測ガイド</title>
+  <title>モンスト 反射・貫通 予測ガイド</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -622,12 +622,12 @@
     }
     ctx.restore();
 
-    const r = Math.max(18, w * 0.035);
+    const r = Math.max(27, w * 0.0525);
     ctx.save();
     ctx.beginPath();
     ctx.arc(origin.x, origin.y, r, 0, Math.PI * 2);
     ctx.strokeStyle = isLocked ? "#ef4444" : "#22c55e";
-    ctx.lineWidth = Math.max(3, w * 0.006);
+    ctx.lineWidth = Math.max(4, w * 0.007);
     ctx.stroke();
 
     ctx.beginPath();
