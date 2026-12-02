@@ -259,6 +259,12 @@
       </select>
     </div>
 
+    <div class="row" id="enemyEditRow" style="display:none;">
+      <span class="label">敵判定</span>
+      <button id="toggleEnemyEditBtn">敵円 編集: OFF</button>
+      <button id="clearEnemiesBtn">敵円 全消去</button>
+    </div>
+
     <div class="row">
       <span class="label">発射角度</span>
       <input type="range" id="angleSlider" min="0" max="360" step="0.1" value="45.0" />
@@ -335,8 +341,12 @@
   let origin = { x: 0, y: 0 };
   let angleDeg = 45.0;
   let isLocked = false;
-  let isReflect = true;
+  let isReflect = true; // 貫通モード側（既存処理）
   let maxBounces = 5;
+
+  // 反射モード（isReflect === false）用の敵当たり判定リスト [{ x, y, r }]
+  let enemyCircles = [];
+  let isEnemyEditMode = false;
 
   let wall = { top: 18.5, bottom: 68.0, side: 2.5 };
 
@@ -345,6 +355,63 @@
   const xSlider = document.getElementById("xSlider");
   const ySlider = document.getElementById("ySlider");
   const lockBtn = document.getElementById("lockBtn");
+  const enemyEditRow = document.getElementById("enemyEditRow");
+  const toggleEnemyEditBtn = document.getElementById("toggleEnemyEditBtn");
+
+  /**
+   * 簡易画像解析で敵HPバー付近の座標を推定し、仮の敵判定円を作る
+   * （画面下部の味方HPバーや画面外は除外）
+   */
+  function detectEnemyCirclesFromImage(sourceImg) {
+    const sampleW = 240;
+    const scale = sampleW / sourceImg.width;
+    const w = sampleW;
+    const h = Math.max(1, Math.round(sourceImg.height * scale));
+
+    const off = document.createElement("canvas");
+    off.width = w;
+    off.height = h;
+    const octx = off.getContext("2d", { willReadFrequently: true });
+    octx.drawImage(sourceImg, 0, 0, w, h);
+    const data = octx.getImageData(0, 0, w, h).data;
+
+    const minY = Math.round(h * ((wall.top + 2) / 100));
+    const maxY = Math.round(h * ((wall.bottom - 6) / 100));
+    const minX = Math.round(w * (wall.side / 100));
+    const maxX = Math.round(w * (1 - wall.side / 100));
+
+    const hits = [];
+    for (let y = minY; y < maxY; y += 2) {
+      let runStart = -1;
+      for (let x = minX; x <= maxX; x += 2) {
+        const p = (y * w + x) * 4;
+        const r = data[p], g = data[p + 1], b = data[p + 2];
+        // 敵HPバーによく見られる明るい緑色
+        const isEnemyHpGreen = g > 175 && r < 145 && b < 110 && (g - r) > 55;
+        if (isEnemyHpGreen) {
+          if (runStart === -1) runStart = x;
+        } else if (runStart !== -1) {
+          const runLen = x - runStart;
+          if (runLen >= 8 && runLen <= 46) {
+            const cx = ((runStart + x) * 0.5) / scale;
+            const cy = (y - 12) / scale; // HPバーの少し上が敵中心になりやすい
+            const rad = Math.max(sourceImg.width * 0.045, (runLen / scale) * 0.65);
+            hits.push({ x: cx, y: cy, r: rad });
+          }
+          runStart = -1;
+        }
+      }
+    }
+
+    // 近すぎる重複候補をまとめる
+    const merged = [];
+    const minDist = sourceImg.width * 0.06;
+    for (const c of hits) {
+      const near = merged.find((m) => Math.hypot(m.x - c.x, m.y - c.y) < minDist);
+      if (!near) merged.push(c);
+    }
+    return merged.slice(0, 12);
+  }
 
   function loadImageFromSrc(src) {
     const newImg = new Image();
@@ -361,6 +428,8 @@
       ySlider.max = img.height;
       xSlider.value = origin.x;
       ySlider.value = origin.y;
+
+      enemyCircles = detectEnemyCirclesFromImage(img);
 
       isLocked = false;
       updateLockUI();
@@ -409,16 +478,39 @@
     draw();
   });
 
+  function updateModeControls() {
+    enemyEditRow.style.display = isReflect ? "none" : "flex";
+    if (isReflect) {
+      isEnemyEditMode = false;
+      toggleEnemyEditBtn.textContent = "敵円 編集: OFF";
+      toggleEnemyEditBtn.classList.remove("primary");
+    }
+  }
+
   document.getElementById("typeReflect").addEventListener("click", (e) => {
     isReflect = true;
     e.target.classList.add("active");
     document.getElementById("typePierce").classList.remove("active");
+    updateModeControls();
     draw();
   });
   document.getElementById("typePierce").addEventListener("click", (e) => {
     isReflect = false;
     e.target.classList.add("active");
     document.getElementById("typeReflect").classList.remove("active");
+    updateModeControls();
+    draw();
+  });
+
+  toggleEnemyEditBtn.addEventListener("click", () => {
+    isEnemyEditMode = !isEnemyEditMode;
+    toggleEnemyEditBtn.textContent = isEnemyEditMode ? "敵円 編集: ON（タップ追加/削除）" : "敵円 編集: OFF";
+    toggleEnemyEditBtn.classList.toggle("primary", isEnemyEditMode);
+    draw();
+  });
+
+  document.getElementById("clearEnemiesBtn").addEventListener("click", () => {
+    enemyCircles = [];
     draw();
   });
 
@@ -487,6 +579,7 @@
     origin.y = Math.round(img.height * 0.5);
     xSlider.value = origin.x;
     ySlider.value = origin.y;
+    enemyCircles = detectEnemyCirclesFromImage(img);
     setAngle(270);
   });
 
@@ -516,8 +609,40 @@
     };
   }
 
-  function handlePointer(clientX, clientY) {
+  function handlePointerDown(clientX, clientY) {
     if (!img) return;
+    const pos = getCanvasPos(clientX, clientY);
+
+    // 反射モードで敵円編集ONのときは、タップで敵判定円を追加または削除
+    if (!isReflect && isEnemyEditMode) {
+      const hitIdx = enemyCircles.findIndex((c) => Math.hypot(c.x - pos.x, c.y - pos.y) <= c.r * 1.15);
+      if (hitIdx >= 0) {
+        enemyCircles.splice(hitIdx, 1);
+      } else {
+        enemyCircles.push({
+          x: pos.x,
+          y: pos.y,
+          r: Math.max(24, img.width * 0.055)
+        });
+      }
+      draw();
+      return;
+    }
+
+    if (!isLocked) {
+      origin.x = Math.max(0, Math.min(img.width, Math.round(pos.x)));
+      origin.y = Math.max(0, Math.min(img.height, Math.round(pos.y)));
+      xSlider.value = origin.x;
+      ySlider.value = origin.y;
+      draw();
+    } else {
+      const rad = Math.atan2(pos.y - origin.y, pos.x - origin.x);
+      setAngle((rad * 180) / Math.PI);
+    }
+  }
+
+  function handlePointerMove(clientX, clientY) {
+    if (!img || (!isReflect && isEnemyEditMode)) return;
     const pos = getCanvasPos(clientX, clientY);
     if (!isLocked) {
       origin.x = Math.max(0, Math.min(img.width, Math.round(pos.x)));
@@ -534,33 +659,18 @@
   canvas.addEventListener("pointerdown", (e) => {
     dragging = true;
     canvas.setPointerCapture(e.pointerId);
-    handlePointer(e.clientX, e.clientY);
+    handlePointerDown(e.clientX, e.clientY);
   });
   canvas.addEventListener("pointermove", (e) => {
     if (!dragging) return;
-    handlePointer(e.clientX, e.clientY);
+    handlePointerMove(e.clientX, e.clientY);
   });
   canvas.addEventListener("pointerup", () => { dragging = false; });
 
-  function draw() {
-    if (!img) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0);
-
-    const w = canvas.width;
-    const h = canvas.height;
-    const leftX = (w * wall.side) / 100;
-    const rightX = w - leftX;
-    const topY = (h * wall.top) / 100;
-    const bottomY = (h * wall.bottom) / 100;
-
-    ctx.save();
-    ctx.strokeStyle = "rgba(250, 204, 21, 0.55)";
-    ctx.lineWidth = Math.max(2, w * 0.004);
-    ctx.setLineDash([12, 8]);
-    ctx.strokeRect(leftX, topY, rightX - leftX, bottomY - topY);
-    ctx.restore();
-
+  /**
+   * 貫通側の弾道計算・描画（変更なし）
+   */
+  function drawPierceMode(w, h, leftX, rightX, topY, bottomY) {
     const rad = (angleDeg * Math.PI) / 180;
     let vx = Math.cos(rad);
     let vy = Math.sin(rad);
@@ -568,7 +678,7 @@
     let cy = origin.y;
 
     const points = [{ x: cx, y: cy }];
-    const bounces = isReflect ? maxBounces : 0;
+    const bounces = maxBounces;
 
     for (let i = 0; i <= bounces; i++) {
       let tMin = Infinity;
@@ -606,7 +716,7 @@
     for (let i = 1; i < points.length; i++) {
       ctx.lineTo(points[i].x, points[i].y);
     }
-    ctx.strokeStyle = isReflect ? "#38bdf8" : "#f43f5e";
+    ctx.strokeStyle = "#38bdf8";
     ctx.lineWidth = Math.max(4, w * 0.008);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -621,7 +731,145 @@
       ctx.fill();
     }
     ctx.restore();
+  }
 
+  /**
+   * 反射側の弾道計算・描画（基本は貫通と同じ壁反射＋敵判定円に当たると反射）
+   */
+  function drawReflectMode(w, h, leftX, rightX, topY, bottomY) {
+    // 敵判定円の描画
+    ctx.save();
+    for (const c of enemyCircles) {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(244, 63, 94, 0.65)";
+      ctx.fillStyle = "rgba(244, 63, 94, 0.12)";
+      ctx.lineWidth = Math.max(2, w * 0.003);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    const rad = (angleDeg * Math.PI) / 180;
+    let vx = Math.cos(rad);
+    let vy = Math.sin(rad);
+    let cx = origin.x;
+    let cy = origin.y;
+
+    const points = [{ x: cx, y: cy }];
+    const bounces = maxBounces;
+
+    for (let i = 0; i <= bounces; i++) {
+      let tMin = Infinity;
+      let hitType = null; // "x" | "y" | "enemy"
+      let hitNormal = null;
+
+      if (vx > 0) {
+        const t = (rightX - cx) / vx;
+        if (t > 0.001 && t < tMin) { tMin = t; hitType = "x"; }
+      } else if (vx < 0) {
+        const t = (leftX - cx) / vx;
+        if (t > 0.001 && t < tMin) { tMin = t; hitType = "x"; }
+      }
+
+      if (vy > 0) {
+        const t = (bottomY - cy) / vy;
+        if (t > 0.001 && t < tMin) { tMin = t; hitType = "y"; }
+      } else if (vy < 0) {
+        const t = (topY - cy) / vy;
+        if (t > 0.001 && t < tMin) { tMin = t; hitType = "y"; }
+      }
+
+      // レイと敵判定円の最近接交差判定
+      for (const c of enemyCircles) {
+        const ocx = cx - c.x;
+        const ocy = cy - c.y;
+        const b = ocx * vx + ocy * vy;
+        const disc = b * b - (ocx * ocx + ocy * ocy - c.r * c.r);
+        if (disc >= 0) {
+          const sqrtD = Math.sqrt(disc);
+          const tHit = -b - sqrtD;
+          if (tHit > 0.5 && tHit < tMin) {
+            tMin = tHit;
+            hitType = "enemy";
+            const hx = cx + vx * tHit;
+            const hy = cy + vy * tHit;
+            const nx = hx - c.x;
+            const ny = hy - c.y;
+            const len = Math.hypot(nx, ny) || 1;
+            hitNormal = { x: nx / len, y: ny / len };
+          }
+        }
+      }
+
+      if (!isFinite(tMin)) break;
+
+      cx += vx * tMin;
+      cy += vy * tMin;
+      points.push({ x: cx, y: cy });
+
+      if (hitType === "x") {
+        vx = -vx;
+      } else if (hitType === "y") {
+        vy = -vy;
+      } else if (hitType === "enemy" && hitNormal) {
+        const dot = vx * hitNormal.x + vy * hitNormal.y;
+        vx = vx - 2 * dot * hitNormal.x;
+        vy = vy - 2 * dot * hitNormal.y;
+        cx += hitNormal.x * 0.5;
+        cy += hitNormal.y * 0.5;
+      }
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i++) {
+      ctx.lineTo(points[i].x, points[i].y);
+    }
+    ctx.strokeStyle = "#f43f5e";
+    ctx.lineWidth = Math.max(4, w * 0.008);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.shadowColor = "rgba(0,0,0,0.8)";
+    ctx.shadowBlur = 6;
+    ctx.stroke();
+
+    for (let i = 1; i < points.length - 1; i++) {
+      ctx.beginPath();
+      ctx.arc(points[i].x, points[i].y, Math.max(5, w * 0.01), 0, Math.PI * 2);
+      ctx.fillStyle = "#facc15";
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function draw() {
+    if (!img) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0);
+
+    const w = canvas.width;
+    const h = canvas.height;
+    const leftX = (w * wall.side) / 100;
+    const rightX = w - leftX;
+    const topY = (h * wall.top) / 100;
+    const bottomY = (h * wall.bottom) / 100;
+
+    ctx.save();
+    ctx.strokeStyle = "rgba(250, 204, 21, 0.55)";
+    ctx.lineWidth = Math.max(2, w * 0.004);
+    ctx.setLineDash([12, 8]);
+    ctx.strokeRect(leftX, topY, rightX - leftX, bottomY - topY);
+    ctx.restore();
+
+    if (isReflect) {
+      drawPierceMode(w, h, leftX, rightX, topY, bottomY);
+    } else {
+      drawReflectMode(w, h, leftX, rightX, topY, bottomY);
+    }
+
+    // 始点マーカー（レティクル）描画（1.5倍サイズ）
     const r = Math.max(27, w * 0.0525);
     ctx.save();
     ctx.beginPath();
