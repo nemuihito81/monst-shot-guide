@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>モンスト 反射・貫通 予測ガイド</title>
+  <title>モンスト 予測ガイド</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -161,7 +161,7 @@
     .seg-control button {
       border: none;
       background: transparent;
-      padding: 5px 12px;
+      padding: 5px 10px;
       font-size: 12px;
       border-radius: 6px;
       color: var(--muted);
@@ -331,6 +331,22 @@
       </div>
     </details>
   </div>
+
+  <!-- ステージ枠の下：ギミック追加カード -->
+  <div class="card" id="gimmickCard">
+    <div class="row">
+      <span class="label">ギミック</span>
+      <button id="cannonToggleBtn">壁バウンドキャノン: OFF</button>
+    </div>
+    <div class="row" id="cannonViewRow" style="display:none;">
+      <span class="label">表示切替</span>
+      <div class="seg-control" style="flex:1;justify-content:space-between;">
+        <button id="viewBoth" class="active" style="flex:1;">両方</button>
+        <button id="viewReverse" style="flex:1;">180°反対のみ</button>
+        <button id="viewBase" style="flex:1;">基準のみ</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div class="bottom-bar">
@@ -358,6 +374,10 @@
   let isEnemyEditMode = false;
   let currentEnemyRadius = 42;
 
+  // 壁バウンドキャノン設定
+  let isCannonEnabled = false;
+  let cannonViewMode = "both"; // "both" | "reverse" | "base"
+
   let wall = { top: 18.5, bottom: 68.0, side: 2.5 };
 
   const angleSlider = document.getElementById("angleSlider");
@@ -369,6 +389,8 @@
   const toggleEnemyEditBtn = document.getElementById("toggleEnemyEditBtn");
   const enemyRadiusSlider = document.getElementById("enemyRadiusSlider");
   const enemyRadiusVal = document.getElementById("enemyRadiusVal");
+  const cannonToggleBtn = document.getElementById("cannonToggleBtn");
+  const cannonViewRow = document.getElementById("cannonViewRow");
 
   function syncEnemyRadiusSlider(r) {
     const clamped = Math.max(15, Math.min(140, Math.round(r)));
@@ -377,9 +399,6 @@
     enemyRadiusVal.textContent = `${clamped}`;
   }
 
-  /**
-   * 簡易画像解析で敵HPバー付近の座標を推定し、仮の敵判定円を作る
-   */
   function detectEnemyCirclesFromImage(sourceImg) {
     const sampleW = 240;
     const scale = sampleW / sourceImg.width;
@@ -546,6 +565,30 @@
       draw();
     }
   });
+
+  function updateCannonUI() {
+    cannonToggleBtn.textContent = isCannonEnabled ? "壁バウンドキャノン: ON" : "壁バウンドキャノン: OFF";
+    cannonToggleBtn.classList.toggle("primary", isCannonEnabled);
+    cannonViewRow.style.display = isCannonEnabled ? "flex" : "none";
+  }
+
+  cannonToggleBtn.addEventListener("click", () => {
+    isCannonEnabled = !isCannonEnabled;
+    updateCannonUI();
+    draw();
+  });
+
+  function setCannonViewMode(mode, activeBtnId) {
+    cannonViewMode = mode;
+    ["viewBoth", "viewReverse", "viewBase"].forEach((id) => {
+      document.getElementById(id).classList.toggle("active", id === activeBtnId);
+    });
+    draw();
+  }
+
+  document.getElementById("viewBoth").addEventListener("click", () => setCannonViewMode("both", "viewBoth"));
+  document.getElementById("viewReverse").addEventListener("click", () => setCannonViewMode("reverse", "viewReverse"));
+  document.getElementById("viewBase").addEventListener("click", () => setCannonViewMode("base", "viewBase"));
 
   document.getElementById("bounceSelect").addEventListener("change", (e) => {
     maxBounces = parseInt(e.target.value, 10);
@@ -718,8 +761,8 @@
   /**
    * 貫通側の弾道計算・描画（変更なし）
    */
-  function drawPierceMode(w, h, leftX, rightX, topY, bottomY) {
-    const rad = (angleDeg * Math.PI) / 180;
+  function drawPierceMode(w, h, leftX, rightX, topY, bottomY, shotAngleDeg = angleDeg, strokeColor = "#38bdf8", dashed = false) {
+    const rad = (shotAngleDeg * Math.PI) / 180;
     let vx = Math.cos(rad);
     let vy = Math.sin(rad);
     let cx = origin.x;
@@ -764,12 +807,13 @@
     for (let i = 1; i < points.length; i++) {
       ctx.lineTo(points[i].x, points[i].y);
     }
-    ctx.strokeStyle = "#38bdf8";
+    ctx.strokeStyle = strokeColor;
     ctx.lineWidth = Math.max(4, w * 0.008);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.shadowColor = "rgba(0,0,0,0.8)";
     ctx.shadowBlur = 6;
+    if (dashed) ctx.setLineDash([14, 10]);
     ctx.stroke();
 
     for (let i = 1; i < points.length - 1; i++) {
@@ -784,21 +828,8 @@
   /**
    * 反射側の弾道計算・描画（基本は貫通と同じ壁反射＋敵判定円に当たると反射）
    */
-  function drawReflectMode(w, h, leftX, rightX, topY, bottomY) {
-    ctx.save();
-    enemyCircles.forEach((c, idx) => {
-      const isSelected = idx === selectedEnemyIndex;
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
-      ctx.strokeStyle = isSelected ? "rgba(250, 204, 21, 0.9)" : "rgba(244, 63, 94, 0.65)";
-      ctx.fillStyle = isSelected ? "rgba(250, 204, 21, 0.16)" : "rgba(244, 63, 94, 0.12)";
-      ctx.lineWidth = isSelected ? Math.max(3, w * 0.005) : Math.max(2, w * 0.003);
-      ctx.fill();
-      ctx.stroke();
-    });
-    ctx.restore();
-
-    const rad = (angleDeg * Math.PI) / 180;
+  function drawReflectMode(w, h, leftX, rightX, topY, bottomY, shotAngleDeg = angleDeg, strokeColor = "#f43f5e", dashed = false) {
+    const rad = (shotAngleDeg * Math.PI) / 180;
     let vx = Math.cos(rad);
     let vy = Math.sin(rad);
     let cx = origin.x;
@@ -874,12 +905,13 @@
     for (let i = 1; i < points.length; i++) {
       ctx.lineTo(points[i].x, points[i].y);
     }
-    ctx.strokeStyle = "#f43f5e";
+    ctx.strokeStyle = strokeColor;
     ctx.lineWidth = Math.max(4, w * 0.008);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.shadowColor = "rgba(0,0,0,0.8)";
     ctx.shadowBlur = 6;
+    if (dashed) ctx.setLineDash([14, 10]);
     ctx.stroke();
 
     for (let i = 1; i < points.length - 1; i++) {
@@ -888,6 +920,21 @@
       ctx.fillStyle = "#facc15";
       ctx.fill();
     }
+    ctx.restore();
+  }
+
+  function drawEnemyCirclesOverlay(w) {
+    ctx.save();
+    enemyCircles.forEach((c, idx) => {
+      const isSelected = idx === selectedEnemyIndex;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+      ctx.strokeStyle = isSelected ? "rgba(250, 204, 21, 0.9)" : "rgba(244, 63, 94, 0.65)";
+      ctx.fillStyle = isSelected ? "rgba(250, 204, 21, 0.16)" : "rgba(244, 63, 94, 0.12)";
+      ctx.lineWidth = isSelected ? Math.max(3, w * 0.005) : Math.max(2, w * 0.003);
+      ctx.fill();
+      ctx.stroke();
+    });
     ctx.restore();
   }
 
@@ -910,10 +957,31 @@
     ctx.strokeRect(leftX, topY, rightX - leftX, bottomY - topY);
     ctx.restore();
 
-    if (isReflect) {
-      drawPierceMode(w, h, leftX, rightX, topY, bottomY);
+    if (!isReflect) {
+      drawEnemyCirclesOverlay(w);
+    }
+
+    const reverseAngle = (angleDeg + 180) % 360;
+    const drawShot = (ang, isCannonSub) => {
+      const color = isCannonSub ? "#c084fc" : (isReflect ? "#38bdf8" : "#f43f5e");
+      if (isReflect) {
+        drawPierceMode(w, h, leftX, rightX, topY, bottomY, ang, color, isCannonSub);
+      } else {
+        drawReflectMode(w, h, leftX, rightX, topY, bottomY, ang, color, isCannonSub);
+      }
+    };
+
+    if (!isCannonEnabled) {
+      drawShot(angleDeg, false);
     } else {
-      drawReflectMode(w, h, leftX, rightX, topY, bottomY);
+      if (cannonViewMode === "both") {
+        drawShot(reverseAngle, true);
+        drawShot(angleDeg, false);
+      } else if (cannonViewMode === "reverse") {
+        drawShot(reverseAngle, true);
+      } else if (cannonViewMode === "base") {
+        drawShot(angleDeg, false);
+      }
     }
 
     // 始点マーカー（レティクル）描画（1.5倍サイズ）
