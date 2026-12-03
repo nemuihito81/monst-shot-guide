@@ -259,12 +259,6 @@
       </select>
     </div>
 
-    <div class="row" id="enemyEditRow" style="display:none;">
-      <span class="label">敵判定</span>
-      <button id="toggleEnemyEditBtn">敵円 編集: OFF</button>
-      <button id="clearEnemiesBtn">敵円 全消去</button>
-    </div>
-
     <div class="row">
       <span class="label">発射角度</span>
       <input type="range" id="angleSlider" min="0" max="360" step="0.1" value="45.0" />
@@ -279,6 +273,20 @@
         <button data-angle="1">+1°</button>
         <button data-angle="5">+5°</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 敵判定の独立した別枠カード（反射モード用） -->
+  <div class="card" id="enemyFeatureCard" style="display:none;">
+    <div class="row">
+      <span class="label">敵判定</span>
+      <button id="toggleEnemyEditBtn">敵円 編集: OFF</button>
+      <button id="clearEnemiesBtn">敵円 全消去</button>
+    </div>
+    <div class="row">
+      <span class="label">敵円サイズ</span>
+      <input type="range" id="enemyRadiusSlider" min="15" max="140" step="1" value="42" />
+      <span class="value-badge" id="enemyRadiusVal">42</span>
     </div>
   </div>
 
@@ -346,7 +354,9 @@
 
   // 反射モード（isReflect === false）用の敵当たり判定リスト [{ x, y, r }]
   let enemyCircles = [];
+  let selectedEnemyIndex = -1;
   let isEnemyEditMode = false;
+  let currentEnemyRadius = 42;
 
   let wall = { top: 18.5, bottom: 68.0, side: 2.5 };
 
@@ -355,12 +365,20 @@
   const xSlider = document.getElementById("xSlider");
   const ySlider = document.getElementById("ySlider");
   const lockBtn = document.getElementById("lockBtn");
-  const enemyEditRow = document.getElementById("enemyEditRow");
+  const enemyFeatureCard = document.getElementById("enemyFeatureCard");
   const toggleEnemyEditBtn = document.getElementById("toggleEnemyEditBtn");
+  const enemyRadiusSlider = document.getElementById("enemyRadiusSlider");
+  const enemyRadiusVal = document.getElementById("enemyRadiusVal");
+
+  function syncEnemyRadiusSlider(r) {
+    const clamped = Math.max(15, Math.min(140, Math.round(r)));
+    currentEnemyRadius = clamped;
+    enemyRadiusSlider.value = clamped;
+    enemyRadiusVal.textContent = `${clamped}`;
+  }
 
   /**
    * 簡易画像解析で敵HPバー付近の座標を推定し、仮の敵判定円を作る
-   * （画面下部の味方HPバーや画面外は除外）
    */
   function detectEnemyCirclesFromImage(sourceImg) {
     const sampleW = 240;
@@ -386,7 +404,6 @@
       for (let x = minX; x <= maxX; x += 2) {
         const p = (y * w + x) * 4;
         const r = data[p], g = data[p + 1], b = data[p + 2];
-        // 敵HPバーによく見られる明るい緑色
         const isEnemyHpGreen = g > 175 && r < 145 && b < 110 && (g - r) > 55;
         if (isEnemyHpGreen) {
           if (runStart === -1) runStart = x;
@@ -394,8 +411,8 @@
           const runLen = x - runStart;
           if (runLen >= 8 && runLen <= 46) {
             const cx = ((runStart + x) * 0.5) / scale;
-            const cy = (y - 12) / scale; // HPバーの少し上が敵中心になりやすい
-            const rad = Math.max(sourceImg.width * 0.045, (runLen / scale) * 0.65);
+            const cy = (y - 12) / scale;
+            const rad = Math.max(24, Math.min(120, Math.round(Math.max(sourceImg.width * 0.045, (runLen / scale) * 0.65))));
             hits.push({ x: cx, y: cy, r: rad });
           }
           runStart = -1;
@@ -403,7 +420,6 @@
       }
     }
 
-    // 近すぎる重複候補をまとめる
     const merged = [];
     const minDist = sourceImg.width * 0.06;
     for (const c of hits) {
@@ -429,7 +445,10 @@
       xSlider.value = origin.x;
       ySlider.value = origin.y;
 
+      const defaultR = Math.max(24, Math.min(120, Math.round(img.width * 0.055)));
       enemyCircles = detectEnemyCirclesFromImage(img);
+      selectedEnemyIndex = enemyCircles.length > 0 ? enemyCircles.length - 1 : -1;
+      syncEnemyRadiusSlider(selectedEnemyIndex >= 0 ? enemyCircles[selectedEnemyIndex].r : defaultR);
 
       isLocked = false;
       updateLockUI();
@@ -479,7 +498,7 @@
   });
 
   function updateModeControls() {
-    enemyEditRow.style.display = isReflect ? "none" : "flex";
+    enemyFeatureCard.style.display = isReflect ? "none" : "block";
     if (isReflect) {
       isEnemyEditMode = false;
       toggleEnemyEditBtn.textContent = "敵円 編集: OFF";
@@ -511,7 +530,21 @@
 
   document.getElementById("clearEnemiesBtn").addEventListener("click", () => {
     enemyCircles = [];
+    selectedEnemyIndex = -1;
     draw();
+  });
+
+  enemyRadiusSlider.addEventListener("input", (e) => {
+    const v = parseInt(e.target.value, 10);
+    currentEnemyRadius = v;
+    enemyRadiusVal.textContent = `${v}`;
+    if (enemyCircles.length > 0) {
+      const targetIdx = selectedEnemyIndex >= 0 && selectedEnemyIndex < enemyCircles.length
+        ? selectedEnemyIndex
+        : enemyCircles.length - 1;
+      enemyCircles[targetIdx].r = v;
+      draw();
+    }
   });
 
   document.getElementById("bounceSelect").addEventListener("change", (e) => {
@@ -580,6 +613,10 @@
     xSlider.value = origin.x;
     ySlider.value = origin.y;
     enemyCircles = detectEnemyCirclesFromImage(img);
+    selectedEnemyIndex = enemyCircles.length > 0 ? enemyCircles.length - 1 : -1;
+    if (selectedEnemyIndex >= 0) {
+      syncEnemyRadiusSlider(enemyCircles[selectedEnemyIndex].r);
+    }
     setAngle(270);
   });
 
@@ -613,20 +650,31 @@
     if (!img) return;
     const pos = getCanvasPos(clientX, clientY);
 
-    // 反射モードで敵円編集ONのときは、タップで敵判定円を追加または削除
     if (!isReflect && isEnemyEditMode) {
       const hitIdx = enemyCircles.findIndex((c) => Math.hypot(c.x - pos.x, c.y - pos.y) <= c.r * 1.15);
       if (hitIdx >= 0) {
         enemyCircles.splice(hitIdx, 1);
+        selectedEnemyIndex = enemyCircles.length > 0 ? enemyCircles.length - 1 : -1;
       } else {
         enemyCircles.push({
           x: pos.x,
           y: pos.y,
-          r: Math.max(24, img.width * 0.055)
+          r: currentEnemyRadius
         });
+        selectedEnemyIndex = enemyCircles.length - 1;
       }
       draw();
       return;
+    }
+
+    if (!isReflect && !isEnemyEditMode) {
+      const hitIdx = enemyCircles.findIndex((c) => Math.hypot(c.x - pos.x, c.y - pos.y) <= c.r * 1.15);
+      if (hitIdx >= 0) {
+        selectedEnemyIndex = hitIdx;
+        syncEnemyRadiusSlider(enemyCircles[hitIdx].r);
+        draw();
+        return;
+      }
     }
 
     if (!isLocked) {
@@ -737,17 +785,17 @@
    * 反射側の弾道計算・描画（基本は貫通と同じ壁反射＋敵判定円に当たると反射）
    */
   function drawReflectMode(w, h, leftX, rightX, topY, bottomY) {
-    // 敵判定円の描画
     ctx.save();
-    for (const c of enemyCircles) {
+    enemyCircles.forEach((c, idx) => {
+      const isSelected = idx === selectedEnemyIndex;
       ctx.beginPath();
       ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(244, 63, 94, 0.65)";
-      ctx.fillStyle = "rgba(244, 63, 94, 0.12)";
-      ctx.lineWidth = Math.max(2, w * 0.003);
+      ctx.strokeStyle = isSelected ? "rgba(250, 204, 21, 0.9)" : "rgba(244, 63, 94, 0.65)";
+      ctx.fillStyle = isSelected ? "rgba(250, 204, 21, 0.16)" : "rgba(244, 63, 94, 0.12)";
+      ctx.lineWidth = isSelected ? Math.max(3, w * 0.005) : Math.max(2, w * 0.003);
       ctx.fill();
       ctx.stroke();
-    }
+    });
     ctx.restore();
 
     const rad = (angleDeg * Math.PI) / 180;
@@ -761,7 +809,7 @@
 
     for (let i = 0; i <= bounces; i++) {
       let tMin = Infinity;
-      let hitType = null; // "x" | "y" | "enemy"
+      let hitType = null;
       let hitNormal = null;
 
       if (vx > 0) {
@@ -780,7 +828,6 @@
         if (t > 0.001 && t < tMin) { tMin = t; hitType = "y"; }
       }
 
-      // レイと敵判定円の最近接交差判定
       for (const c of enemyCircles) {
         const ocx = cx - c.x;
         const ocy = cy - c.y;
