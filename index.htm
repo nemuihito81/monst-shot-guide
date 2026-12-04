@@ -354,11 +354,11 @@
 
     <div class="sub-divider"></div>
 
-    <!-- ビジョンベース（B案：枠領域を通過・接触した地点から投影弾道を描画） -->
+    <!-- ビジョンベース（円形領域を通過・接触した地点から投影弾道を描画） -->
     <div class="row">
-      <span class="label">VB枠</span>
+      <span class="label">VB円</span>
       <button id="visionToggleBtn">ビジョンベース: OFF</button>
-      <button id="visionEditBtn" style="display:none;">枠配置: OFF</button>
+      <button id="visionEditBtn" style="display:none;">円配置: OFF</button>
     </div>
     <div id="visionSettings" style="display:none;">
       <div class="row">
@@ -367,8 +367,8 @@
           <button id="vbAxisX" class="active">左右反転</button>
           <button id="vbAxisY">上下反転</button>
         </div>
-        <span class="label" style="min-width:auto;margin-left:auto;">枠サイズ</span>
-        <input type="range" id="vbSizeSlider" min="40" max="220" step="2" value="96" style="max-width:86px;" />
+        <span class="label" style="min-width:auto;margin-left:auto;">円サイズ</span>
+        <input type="range" id="vbSizeSlider" min="20" max="110" step="1" value="48" style="max-width:86px;" />
       </div>
       <div class="row">
         <span class="label">VB表示</span>
@@ -411,12 +411,12 @@
   let isCannonEnabled = false;
   let cannonViewMode = "both"; // "both" | "reverse" | "base"
 
-  // ビジョンベース（B案）設定
+  // ビジョンベース（円形領域）設定
   let isVisionBaseEnabled = false;
   let isVisionEditMode = false;
   let visionAxis = "x"; // "x" (左右反転) | "y" (上下反転)
   let visionViewMode = "both"; // "both" | "projected" | "base"
-  let visionBox = { x: 0, y: 0, size: 96 };
+  let visionCircle = { x: 0, y: 0, r: 48 };
 
   let wall = { top: 18.5, bottom: 68.0, side: 2.5 };
 
@@ -508,10 +508,10 @@
       xSlider.value = origin.x;
       ySlider.value = origin.y;
 
-      visionBox.x = Math.round(img.width * 0.5);
-      visionBox.y = Math.round(img.height * 0.42);
-      visionBox.size = Math.max(40, Math.min(220, Math.round(img.width * 0.16)));
-      vbSizeSlider.value = visionBox.size;
+      visionCircle.x = Math.round(img.width * 0.5);
+      visionCircle.y = Math.round(img.height * 0.42);
+      visionCircle.r = Math.max(20, Math.min(110, Math.round(img.width * 0.08)));
+      vbSizeSlider.value = visionCircle.r;
 
       const defaultR = Math.max(24, Math.min(120, Math.round(img.width * 0.055)));
       enemyCircles = detectEnemyCirclesFromImage(img);
@@ -642,7 +642,7 @@
   document.getElementById("viewBase").addEventListener("click", () => setCannonViewMode("base", "viewBase"));
 
   function updateVisionEditBtnUI() {
-    visionEditBtn.textContent = isVisionEditMode ? "枠配置: ON" : "枠配置: OFF";
+    visionEditBtn.textContent = isVisionEditMode ? "円配置: ON" : "円配置: OFF";
     visionEditBtn.classList.toggle("primary", isVisionEditMode);
   }
 
@@ -688,7 +688,7 @@
   });
 
   vbSizeSlider.addEventListener("input", (e) => {
-    visionBox.size = parseInt(e.target.value, 10);
+    visionCircle.r = parseInt(e.target.value, 10);
     draw();
   });
 
@@ -769,8 +769,8 @@
     origin.y = Math.round(img.height * 0.5);
     xSlider.value = origin.x;
     ySlider.value = origin.y;
-    visionBox.x = Math.round(img.width * 0.5);
-    visionBox.y = Math.round(img.height * 0.42);
+    visionCircle.x = Math.round(img.width * 0.5);
+    visionCircle.y = Math.round(img.height * 0.42);
     enemyCircles = detectEnemyCirclesFromImage(img);
     selectedEnemyIndex = enemyCircles.length > 0 ? enemyCircles.length - 1 : -1;
     if (selectedEnemyIndex >= 0) {
@@ -810,8 +810,8 @@
     const pos = getCanvasPos(clientX, clientY);
 
     if (isVisionBaseEnabled && isVisionEditMode) {
-      visionBox.x = Math.max(0, Math.min(img.width, Math.round(pos.x)));
-      visionBox.y = Math.max(0, Math.min(img.height, Math.round(pos.y)));
+      visionCircle.x = Math.max(0, Math.min(img.width, Math.round(pos.x)));
+      visionCircle.y = Math.max(0, Math.min(img.height, Math.round(pos.y)));
       draw();
       return;
     }
@@ -860,8 +860,8 @@
     const pos = getCanvasPos(clientX, clientY);
 
     if (isVisionBaseEnabled && isVisionEditMode) {
-      visionBox.x = Math.max(0, Math.min(img.width, Math.round(pos.x)));
-      visionBox.y = Math.max(0, Math.min(img.height, Math.round(pos.y)));
+      visionCircle.x = Math.max(0, Math.min(img.width, Math.round(pos.x)));
+      visionCircle.y = Math.max(0, Math.min(img.height, Math.round(pos.y)));
       draw();
       return;
     }
@@ -1067,24 +1067,18 @@
   }
 
   /**
-   * 線分ABがビジョンベース矩形内に入るかを判定し、接触/通過点を返す
+   * 弾道線分がビジョンベース円内を通過・接触する点を返す
    */
-  function findVisionHitPoint(points, box) {
-    const half = box.size * 0.5;
-    const minX = box.x - half;
-    const maxX = box.x + half;
-    const minY = box.y - half;
-    const maxY = box.y + half;
-
+  function findVisionHitPoint(points, circle) {
     for (let i = 0; i < points.length - 1; i++) {
       const a = points[i];
       const b = points[i + 1];
-      const steps = 24;
+      const steps = 28;
       for (let s = 0; s <= steps; s++) {
         const t = s / steps;
         const px = a.x + (b.x - a.x) * t;
         const py = a.y + (b.y - a.y) * t;
-        if (px >= minX && px <= maxX && py >= minY && py <= maxY) {
+        if (Math.hypot(px - circle.x, py - circle.y) <= circle.r) {
           return { x: px, y: py };
         }
       }
@@ -1093,27 +1087,23 @@
   }
 
   /**
-   * ビジョンベース枠と投影弾道を描画（B案）
+   * ビジョンベース円と投影弾道を描画
    */
   function drawVisionBaseOverlay(w, basePoints) {
-    const half = visionBox.size * 0.5;
-    const bx = visionBox.x - half;
-    const by = visionBox.y - half;
-
-    // 枠の描画
     ctx.save();
+    ctx.beginPath();
+    ctx.arc(visionCircle.x, visionCircle.y, visionCircle.r, 0, Math.PI * 2);
     ctx.strokeStyle = isVisionEditMode ? "#38bdf8" : "rgba(52, 211, 153, 0.85)";
     ctx.fillStyle = isVisionEditMode ? "rgba(56, 189, 248, 0.16)" : "rgba(52, 211, 153, 0.12)";
     ctx.lineWidth = Math.max(2.5, w * 0.0045);
     ctx.setLineDash([8, 6]);
-    ctx.fillRect(bx, by, visionBox.size, visionBox.size);
-    ctx.strokeRect(bx, by, visionBox.size, visionBox.size);
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
 
-    const hitPt = findVisionHitPoint(basePoints, visionBox);
+    const hitPt = findVisionHitPoint(basePoints, visionCircle);
     if (!hitPt) return;
 
-    // 接触/通過点を基準に左右または上下反転した投影弾道を描画
     const rad = (angleDeg * Math.PI) / 180;
     let vx = Math.cos(rad);
     let vy = Math.sin(rad);
@@ -1214,13 +1204,13 @@
     if (showProjByVision) {
       drawVisionBaseOverlay(w, primaryPoints);
     } else if (isVisionBaseEnabled && visionViewMode === "base") {
-      // 基準のみ表示時もVB枠自体は確認できるように薄く描画
-      const half = visionBox.size * 0.5;
       ctx.save();
+      ctx.beginPath();
+      ctx.arc(visionCircle.x, visionCircle.y, visionCircle.r, 0, Math.PI * 2);
       ctx.strokeStyle = "rgba(52, 211, 153, 0.5)";
       ctx.lineWidth = Math.max(2, w * 0.003);
       ctx.setLineDash([8, 6]);
-      ctx.strokeRect(visionBox.x - half, visionBox.y - half, visionBox.size, visionBox.size);
+      ctx.stroke();
       ctx.restore();
     }
 
