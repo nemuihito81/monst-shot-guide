@@ -337,23 +337,23 @@
   </div>
 
   <div class="card">
-    <details id="wallDetails">
+    <details id="wallDetails" open>
       <summary>ステージ枠（壁の反射位置）の微調整</summary>
       <div class="wall-grid">
         <div class="row">
           <span class="label">上壁</span>
-          <input type="range" id="wallTop" min="5" max="40" step="0.2" value="18.5" />
-          <span class="value-badge" id="wallTopVal">18.5%</span>
+          <input type="range" id="wallTop" min="5" max="40" step="0.2" value="18.8" />
+          <span class="value-badge" id="wallTopVal">18.8%</span>
         </div>
         <div class="row">
           <span class="label">下壁</span>
-          <input type="range" id="wallBottom" min="55" max="95" step="0.2" value="68.0" />
-          <span class="value-badge" id="wallBottomVal">68.0%</span>
+          <input type="range" id="wallBottom" min="55" max="95" step="0.2" value="67.4" />
+          <span class="value-badge" id="wallBottomVal">67.4%</span>
         </div>
         <div class="row">
           <span class="label">左右余白</span>
-          <input type="range" id="wallSide" min="0" max="15" step="0.2" value="2.5" />
-          <span class="value-badge" id="wallSideVal">2.5%</span>
+          <input type="range" id="wallSide" min="0" max="15" step="0.2" value="3.6" />
+          <span class="value-badge" id="wallSideVal">3.6%</span>
         </div>
       </div>
     </details>
@@ -450,7 +450,7 @@
   let visionCircles = [];
   let selectedVisionIndex = 0;
 
-  let wall = { top: 18.5, bottom: 68.0, side: 2.5 };
+  let wall = { top: 18.8, bottom: 67.4, side: 3.6 };
 
   const angleSlider = document.getElementById("angleSlider");
   const angleVal = document.getElementById("angleVal");
