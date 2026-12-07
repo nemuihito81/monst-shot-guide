@@ -376,7 +376,7 @@
 
     <div class="sub-divider"></div>
 
-    <!-- ビジョンベース（円形領域・複数対応・+-増減） -->
+    <!-- ビジョンベース（円形領域・初回接触1回のみ・他全VBから投影） -->
     <div class="row">
       <span class="label">VB円</span>
       <button id="visionToggleBtn">ビジョンベース: OFF</button>
@@ -387,7 +387,7 @@
         <span class="label">VBの数</span>
         <div class="counter-box">
           <button id="vbMinusBtn" type="button">-</button>
-          <span class="counter-num" id="vbCountVal">1</span>
+          <span class="counter-num" id="vbCountVal">2</span>
           <button id="vbPlusBtn" type="button">+</button>
         </div>
         <span class="label" style="min-width:auto;margin-left:auto;">円サイズ</span>
@@ -441,8 +441,9 @@
   let isCannonEnabled = false;
   let cannonViewMode = "both"; // "both" | "reverse" | "base"
 
-  // ビジョンベース（円形領域・複数対応）設定
+  // ビジョンベース（円形領域・初期2個・1ターン1回発動・他全VBから分身投影）
   const MAX_VISION_CIRCLES = 6;
+  const INITIAL_VISION_COUNT = 2;
   let isVisionBaseEnabled = false;
   let isVisionEditMode = false;
   let visionAxis = "x"; // "x" (左右反転) | "y" (上下反転)
@@ -471,13 +472,15 @@
 
   function initVisionCircles(sourceImg) {
     const r = Math.max(20, Math.min(110, Math.round(sourceImg.width * 0.08)));
+    const centerY = Math.round(sourceImg.height * 0.42);
+    const leftX = Math.round(sourceImg.width * 0.35);
+    const rightX = Math.round(sourceImg.width * 0.65);
+
     visionCircles = [
-      {
-        x: Math.round(sourceImg.width * 0.5),
-        y: Math.round(sourceImg.height * 0.42),
-        r
-      }
-    ];
+      { x: leftX, y: centerY, r },
+      { x: rightX, y: centerY, r }
+    ].slice(0, INITIAL_VISION_COUNT);
+
     selectedVisionIndex = 0;
     updateVisionCountUI();
     syncVisionSizeSlider();
@@ -1174,19 +1177,23 @@
   }
 
   /**
-   * 弾道線分がビジョンベース円内を通過・接触する点を返す
+   * 弾道に沿って最初に接触・通過したビジョンベース円のインデックスと接触点を返す
+   * （1ターンに1回のみ発動するための判定）
    */
-  function findVisionHitPoint(points, circle) {
+  function findFirstVisionTrigger(points, circles) {
     for (let i = 0; i < points.length - 1; i++) {
       const a = points[i];
       const b = points[i + 1];
-      const steps = 28;
+      const steps = 32;
       for (let s = 0; s <= steps; s++) {
         const t = s / steps;
         const px = a.x + (b.x - a.x) * t;
         const py = a.y + (b.y - a.y) * t;
-        if (Math.hypot(px - circle.x, py - circle.y) <= circle.r) {
-          return { x: px, y: py };
+        for (let idx = 0; idx < circles.length; idx++) {
+          const c = circles[idx];
+          if (Math.hypot(px - c.x, py - c.y) <= c.r) {
+            return { index: idx, point: { x: px, y: py } };
+          }
         }
       }
     }
@@ -1194,9 +1201,14 @@
   }
 
   /**
-   * 複数ビジョンベース円と投影弾道を描画
+   * ビジョンベース描画：
+   * - 最初に踏んだVB円（triggeredIndex）自身からは発射しない
+   * - 他の全VB円（idx !== triggeredIndex）から反転投影弾道を描画する
    */
   function drawVisionBaseOverlay(w, basePoints, drawCircles = true, drawProjected = true) {
+    const firstHit = drawProjected ? findFirstVisionTrigger(basePoints, visionCircles) : null;
+    const triggeredIndex = firstHit ? firstHit.index : -1;
+
     const rad = (angleDeg * Math.PI) / 180;
     let vx = Math.cos(rad);
     let vy = Math.sin(rad);
@@ -1206,36 +1218,43 @@
 
     visionCircles.forEach((circle, idx) => {
       const isSelected = idx === selectedVisionIndex;
+      const isTriggered = idx === triggeredIndex;
+
       if (drawCircles) {
         ctx.save();
         ctx.beginPath();
         ctx.arc(circle.x, circle.y, circle.r, 0, Math.PI * 2);
-        ctx.strokeStyle = isVisionEditMode && isSelected
-          ? "#38bdf8"
-          : (isSelected ? "rgba(52, 211, 153, 0.95)" : "rgba(52, 211, 153, 0.7)");
-        ctx.fillStyle = isVisionEditMode && isSelected
-          ? "rgba(56, 189, 248, 0.18)"
-          : "rgba(52, 211, 153, 0.12)";
-        ctx.lineWidth = isSelected ? Math.max(3, w * 0.005) : Math.max(2, w * 0.0035);
+        if (isTriggered) {
+          ctx.strokeStyle = "#facc15";
+          ctx.fillStyle = "rgba(250, 204, 21, 0.20)";
+        } else if (isVisionEditMode && isSelected) {
+          ctx.strokeStyle = "#38bdf8";
+          ctx.fillStyle = "rgba(56, 189, 248, 0.18)";
+        } else {
+          ctx.strokeStyle = "rgba(52, 211, 153, 0.85)";
+          ctx.fillStyle = "rgba(52, 211, 153, 0.12)";
+        }
+        ctx.lineWidth = (isSelected || isTriggered) ? Math.max(3, w * 0.005) : Math.max(2, w * 0.0035);
         ctx.setLineDash([8, 6]);
         ctx.fill();
         ctx.stroke();
         ctx.restore();
       }
 
-      if (drawProjected) {
-        const hitPt = findVisionHitPoint(basePoints, circle);
-        if (!hitPt) return;
+      // 最初に踏んだベース自身からは発射せず、他の全ベースから分身投影を出す
+      if (drawProjected && firstHit && idx !== triggeredIndex) {
+        const startX = circle.x;
+        const startY = circle.y;
 
         ctx.save();
         ctx.beginPath();
-        ctx.arc(hitPt.x, hitPt.y, Math.max(6, w * 0.012), 0, Math.PI * 2);
+        ctx.arc(startX, startY, Math.max(6, w * 0.012), 0, Math.PI * 2);
         ctx.fillStyle = "#34d399";
         ctx.fill();
 
         ctx.beginPath();
-        ctx.moveTo(hitPt.x, hitPt.y);
-        ctx.lineTo(hitPt.x + vx * projLen, hitPt.y + vy * projLen);
+        ctx.moveTo(startX, startY);
+        ctx.lineTo(startX + vx * projLen, startY + vy * projLen);
         ctx.strokeStyle = "#34d399";
         ctx.lineWidth = Math.max(3.5, w * 0.007);
         ctx.setLineDash([12, 8]);
@@ -1243,6 +1262,15 @@
         ctx.restore();
       }
     });
+
+    if (firstHit) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(firstHit.point.x, firstHit.point.y, Math.max(6, w * 0.012), 0, Math.PI * 2);
+      ctx.fillStyle = "#facc15";
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   function drawEnemyCirclesOverlay(w) {
