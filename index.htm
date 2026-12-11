@@ -376,7 +376,7 @@
 
     <div class="sub-divider"></div>
 
-    <!-- ビジョンベース（円形領域・初回接触1回のみ・他全VBから同方向投影） -->
+    <!-- ビジョンベース（円形領域・初回接触1回のみ・他全VBから反射数ぶん弾道計算） -->
     <div class="row">
       <span class="label">VB円</span>
       <button id="visionToggleBtn">ビジョンベース: OFF</button>
@@ -434,7 +434,7 @@
   let isCannonEnabled = false;
   let cannonViewMode = "both"; // "both" | "reverse" | "base"
 
-  // ビジョンベース（円形領域・初期2個・1ターン1回発動・他全VBから同方向分身投影）
+  // ビジョンベース（円形領域・初期2個・1ターン1回発動・他全VBから分身弾道）
   const MAX_VISION_CIRCLES = 6;
   const INITIAL_VISION_COUNT = 2;
   let isVisionBaseEnabled = false;
@@ -979,14 +979,14 @@
   canvas.addEventListener("pointerup", () => { dragging = false; });
 
   /**
-   * 貫通側の弾道計算（変更なし）
+   * 貫通側の弾道計算（開始地点 startPos を任意指定可能）
    */
-  function computePiercePoints(leftX, rightX, topY, bottomY, shotAngleDeg) {
+  function computePiercePoints(leftX, rightX, topY, bottomY, shotAngleDeg, startPos = origin) {
     const rad = (shotAngleDeg * Math.PI) / 180;
     let vx = Math.cos(rad);
     let vy = Math.sin(rad);
-    let cx = origin.x;
-    let cy = origin.y;
+    let cx = startPos.x;
+    let cy = startPos.y;
 
     const points = [{ x: cx, y: cy }];
     const bounces = maxBounces;
@@ -1024,8 +1024,8 @@
     return points;
   }
 
-  function drawPierceMode(w, h, leftX, rightX, topY, bottomY, shotAngleDeg = angleDeg, strokeColor = "#38bdf8", dashed = false) {
-    const points = computePiercePoints(leftX, rightX, topY, bottomY, shotAngleDeg);
+  function drawPierceMode(w, h, leftX, rightX, topY, bottomY, shotAngleDeg = angleDeg, strokeColor = "#38bdf8", dashed = false, startPos = origin) {
+    const points = computePiercePoints(leftX, rightX, topY, bottomY, shotAngleDeg, startPos);
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(points[0].x, points[0].y);
@@ -1052,14 +1052,14 @@
   }
 
   /**
-   * 反射側の弾道計算（基本は貫通と同じ壁反射＋敵判定円に当たると反射）
+   * 反射側の弾道計算（開始地点 startPos を任意指定可能）
    */
-  function computeReflectPoints(leftX, rightX, topY, bottomY, shotAngleDeg) {
+  function computeReflectPoints(leftX, rightX, topY, bottomY, shotAngleDeg, startPos = origin) {
     const rad = (shotAngleDeg * Math.PI) / 180;
     let vx = Math.cos(rad);
     let vy = Math.sin(rad);
-    let cx = origin.x;
-    let cy = origin.y;
+    let cx = startPos.x;
+    let cy = startPos.y;
 
     const points = [{ x: cx, y: cy }];
     const bounces = maxBounces;
@@ -1128,8 +1128,8 @@
     return points;
   }
 
-  function drawReflectMode(w, h, leftX, rightX, topY, bottomY, shotAngleDeg = angleDeg, strokeColor = "#f43f5e", dashed = false) {
-    const points = computeReflectPoints(leftX, rightX, topY, bottomY, shotAngleDeg);
+  function drawReflectMode(w, h, leftX, rightX, topY, bottomY, shotAngleDeg = angleDeg, strokeColor = "#f43f5e", dashed = false, startPos = origin) {
+    const points = computeReflectPoints(leftX, rightX, topY, bottomY, shotAngleDeg, startPos);
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(points[0].x, points[0].y);
@@ -1181,16 +1181,11 @@
   /**
    * ビジョンベース描画：
    * - 最初に踏んだVB円（triggeredIndex）自身からは発射しない
-   * - 他の全VB円（idx !== triggeredIndex）から基準弾道と同じ方向へ分身投影を出す
+   * - 他の全VB円（idx !== triggeredIndex）から基準と同じ反射数・同じ角度で壁反射する分身弾道を描画
    */
-  function drawVisionBaseOverlay(w, basePoints, drawCircles = true, drawProjected = true) {
+  function drawVisionBaseOverlay(w, h, leftX, rightX, topY, bottomY, basePoints, drawCircles = true, drawProjected = true) {
     const firstHit = drawProjected ? findFirstVisionTrigger(basePoints, visionCircles) : null;
     const triggeredIndex = firstHit ? firstHit.index : -1;
-
-    const rad = (angleDeg * Math.PI) / 180;
-    const vx = Math.cos(rad);
-    const vy = Math.sin(rad);
-    const projLen = Math.max(w, canvas.height) * 0.75;
 
     visionCircles.forEach((circle, idx) => {
       const isSelected = idx === selectedVisionIndex;
@@ -1218,23 +1213,20 @@
       }
 
       if (drawProjected && firstHit && idx !== triggeredIndex) {
-        const startX = circle.x;
-        const startY = circle.y;
+        const startPos = { x: circle.x, y: circle.y };
 
         ctx.save();
         ctx.beginPath();
-        ctx.arc(startX, startY, Math.max(6, w * 0.012), 0, Math.PI * 2);
+        ctx.arc(startPos.x, startPos.y, Math.max(6, w * 0.012), 0, Math.PI * 2);
         ctx.fillStyle = "#34d399";
         ctx.fill();
-
-        ctx.beginPath();
-        ctx.moveTo(startX, startY);
-        ctx.lineTo(startX + vx * projLen, startY + vy * projLen);
-        ctx.strokeStyle = "#34d399";
-        ctx.lineWidth = Math.max(3.5, w * 0.007);
-        ctx.setLineDash([12, 8]);
-        ctx.stroke();
         ctx.restore();
+
+        if (isReflect) {
+          drawPierceMode(w, h, leftX, rightX, topY, bottomY, angleDeg, "#34d399", true, startPos);
+        } else {
+          drawReflectMode(w, h, leftX, rightX, topY, bottomY, angleDeg, "#34d399", true, startPos);
+        }
       }
     });
 
@@ -1320,7 +1312,7 @@
     }
 
     if (isVisionBaseEnabled) {
-      drawVisionBaseOverlay(w, primaryPoints, true, showProjByVision);
+      drawVisionBaseOverlay(w, h, leftX, rightX, topY, bottomY, primaryPoints, true, showProjByVision);
     }
 
     // 始点マーカー（レティクル）描画（1.5倍サイズ）
