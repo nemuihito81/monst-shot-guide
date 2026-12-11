@@ -376,7 +376,7 @@
 
     <div class="sub-divider"></div>
 
-    <!-- ビジョンベース（円形領域・初回接触1回のみ・他全VBから投影） -->
+    <!-- ビジョンベース（円形領域・初回接触1回のみ・他全VBから同方向投影） -->
     <div class="row">
       <span class="label">VB円</span>
       <button id="visionToggleBtn">ビジョンベース: OFF</button>
@@ -392,13 +392,6 @@
         </div>
         <span class="label" style="min-width:auto;margin-left:auto;">円サイズ</span>
         <input type="range" id="vbSizeSlider" min="20" max="110" step="1" value="48" style="max-width:86px;" />
-      </div>
-      <div class="row">
-        <span class="label">投影反転</span>
-        <div class="seg-control">
-          <button id="vbAxisX" class="active">左右反転</button>
-          <button id="vbAxisY">上下反転</button>
-        </div>
       </div>
       <div class="row">
         <span class="label">VB表示</span>
@@ -441,12 +434,11 @@
   let isCannonEnabled = false;
   let cannonViewMode = "both"; // "both" | "reverse" | "base"
 
-  // ビジョンベース（円形領域・初期2個・1ターン1回発動・他全VBから分身投影）
+  // ビジョンベース（円形領域・初期2個・1ターン1回発動・他全VBから同方向分身投影）
   const MAX_VISION_CIRCLES = 6;
   const INITIAL_VISION_COUNT = 2;
   let isVisionBaseEnabled = false;
   let isVisionEditMode = false;
-  let visionAxis = "x"; // "x" (左右反転) | "y" (上下反転)
   let visionViewMode = "both"; // "both" | "projected" | "base"
   let visionCircles = [];
   let selectedVisionIndex = 0;
@@ -759,19 +751,6 @@
 
   document.getElementById("vbPlusBtn").addEventListener("click", addVisionCircle);
   document.getElementById("vbMinusBtn").addEventListener("click", removeVisionCircle);
-
-  document.getElementById("vbAxisX").addEventListener("click", () => {
-    visionAxis = "x";
-    document.getElementById("vbAxisX").classList.add("active");
-    document.getElementById("vbAxisY").classList.remove("active");
-    draw();
-  });
-  document.getElementById("vbAxisY").addEventListener("click", () => {
-    visionAxis = "y";
-    document.getElementById("vbAxisY").classList.add("active");
-    document.getElementById("vbAxisX").classList.remove("active");
-    draw();
-  });
 
   vbSizeSlider.addEventListener("input", (e) => {
     const v = parseInt(e.target.value, 10);
@@ -1178,7 +1157,6 @@
 
   /**
    * 弾道に沿って最初に接触・通過したビジョンベース円のインデックスと接触点を返す
-   * （1ターンに1回のみ発動するための判定）
    */
   function findFirstVisionTrigger(points, circles) {
     for (let i = 0; i < points.length - 1; i++) {
@@ -1203,17 +1181,15 @@
   /**
    * ビジョンベース描画：
    * - 最初に踏んだVB円（triggeredIndex）自身からは発射しない
-   * - 他の全VB円（idx !== triggeredIndex）から反転投影弾道を描画する
+   * - 他の全VB円（idx !== triggeredIndex）から基準弾道と同じ方向へ分身投影を出す
    */
   function drawVisionBaseOverlay(w, basePoints, drawCircles = true, drawProjected = true) {
     const firstHit = drawProjected ? findFirstVisionTrigger(basePoints, visionCircles) : null;
     const triggeredIndex = firstHit ? firstHit.index : -1;
 
     const rad = (angleDeg * Math.PI) / 180;
-    let vx = Math.cos(rad);
-    let vy = Math.sin(rad);
-    if (visionAxis === "x") vx = -vx;
-    if (visionAxis === "y") vy = -vy;
+    const vx = Math.cos(rad);
+    const vy = Math.sin(rad);
     const projLen = Math.max(w, canvas.height) * 0.75;
 
     visionCircles.forEach((circle, idx) => {
@@ -1241,7 +1217,6 @@
         ctx.restore();
       }
 
-      // 最初に踏んだベース自身からは発射せず、他の全ベースから分身投影を出す
       if (drawProjected && firstHit && idx !== triggeredIndex) {
         const startX = circle.x;
         const startY = circle.y;
