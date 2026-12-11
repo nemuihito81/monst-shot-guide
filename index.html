@@ -109,4 +109,81 @@
     <details id="wallDetails" open>
       <summary>ステージ枠（壁の反射位置）の微調整</summary>
       <div class="wall-grid">
-        <div class="row
+        <div class="row">
+          <span class="label">上壁</span>
+          <input type="range" id="wallTop" min="5" max="40" step="0.2" value="18.8" />
+          <span class="value-badge" id="wallTopVal">18.8%</span>
+        </div>
+        <div class="row">
+          <span class="label">下壁</span>
+          <input type="range" id="wallBottom" min="55" max="95" step="0.2" value="67.4" />
+          <span class="value-badge" id="wallBottomVal">67.4%</span>
+        </div>
+        <div class="row">
+          <span class="label">左右余白</span>
+          <input type="range" id="wallSide" min="0" max="15" step="0.2" value="3.6" />
+          <span class="value-badge" id="wallSideVal">3.6%</span>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <!-- ステージ枠の下：ギミック追加カード -->
+  <div class="card" id="gimmickCard">
+    <div class="row">
+      <span class="label">キャノン</span>
+      <button id="cannonToggleBtn">壁バウンドキャノン: OFF</button>
+    </div>
+    <div class="row" id="cannonViewRow" style="display:none;">
+      <span class="label">表示切替</span>
+      <div class="seg-control" style="flex:1;justify-content:space-between;">
+        <button id="viewBoth" class="active" style="flex:1;">両方</button>
+        <button id="viewReverse" style="flex:1;">180°反対のみ</button>
+        <button id="viewBase" style="flex:1;">基準のみ</button>
+      </div>
+    </div>
+
+    <div class="sub-divider"></div>
+
+    <!-- ビジョンベース（円形領域・初回接触1回のみ・他全VBから反射数ぶん弾道計算） -->
+    <div class="row">
+      <span class="label">VB円</span>
+      <button id="visionToggleBtn">ビジョンベース: OFF</button>
+      <button id="visionEditBtn" style="display:none;">円配置: OFF</button>
+    </div>
+    <div id="visionSettings" style="display:none;">
+      <div class="row">
+        <span class="label">VBの数</span>
+        <div class="counter-box">
+          <button id="vbMinusBtn" type="button">-</button>
+          <span class="counter-num" id="vbCountVal">2</span>
+          <button id="vbPlusBtn" type="button">+</button>
+        </div>
+        <span class="label" style="min-width:auto;margin-left:auto;">円サイズ</span>
+        <input type="range" id="vbSizeSlider" min="20" max="110" step="1" value="48" style="max-width:86px;" />
+      </div>
+      <div class="row">
+        <span class="label">VB表示</span>
+        <div class="seg-control" style="flex:1;justify-content:space-between;">
+          <button id="vbShowBoth" class="active" style="flex:1;">両方</button>
+          <button id="vbShowProjected" style="flex:1;">投影のみ</button>
+          <button id="vbShowBase" style="flex:1;">基準のみ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="bottom-bar">
+  <div class="bottom-bar-inner">
+    <button id="lockBtn">始点を固定する</button>
+    <button id="resetBtn">リセット</button>
+  </div>
+</div>
+
+<script src="./js/state.js"></script>
+<script src="./js/trajectory.js"></script>
+<script src="./js/gimmicks.js"></script>
+<script src="./js/main.js"></script>
+</body>
+</html>
