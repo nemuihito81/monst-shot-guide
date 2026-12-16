@@ -20,11 +20,12 @@ const state = {
   isCannonEnabled: false,
   cannonViewMode: "both", // "both" | "reverse" | "base"
 
-  // ビジョンベース設定
+  // ビジョンベース設定（サイズは固定）
   maxVisionCircles: 6,
   initialVisionCount: 2,
   isVisionBaseEnabled: false,
   isVisionEditMode: false,
+  isVisionSizeLocked: true,
   visionViewMode: "both", // "both" | "projected" | "base"
   visionCircles: [],
   selectedVisionIndex: 0,
@@ -48,8 +49,7 @@ const dom = {
   visionToggleBtn: document.getElementById("visionToggleBtn"),
   visionEditBtn: document.getElementById("visionEditBtn"),
   visionSettings: document.getElementById("visionSettings"),
-  vbCountVal: document.getElementById("vbCountVal"),
-  vbSizeSlider: document.getElementById("vbSizeSlider")
+  vbCountVal: document.getElementById("vbCountVal")
 };
 
 function getStageBounds() {
