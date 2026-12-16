@@ -1,5 +1,9 @@
+function getFixedVisionRadius(sourceImg) {
+  return Math.max(20, Math.min(110, Math.round(sourceImg.width * 0.08)));
+}
+
 function initVisionCircles(sourceImg) {
-  const r = Math.max(20, Math.min(110, Math.round(sourceImg.width * 0.08)));
+  const r = getFixedVisionRadius(sourceImg);
   const centerY = Math.round(sourceImg.height * 0.42);
   const leftX = Math.round(sourceImg.width * 0.35);
   const rightX = Math.round(sourceImg.width * 0.65);
@@ -11,33 +15,27 @@ function initVisionCircles(sourceImg) {
 
   state.selectedVisionIndex = 0;
   updateVisionCountUI();
-  syncVisionSizeSlider();
 }
 
 function updateVisionCountUI() {
   dom.vbCountVal.textContent = `${state.visionCircles.length}`;
 }
 
-function syncVisionSizeSlider() {
-  if (state.visionCircles.length === 0) return;
-  const idx = Math.max(0, Math.min(state.visionCircles.length - 1, state.selectedVisionIndex));
-  dom.vbSizeSlider.value = state.visionCircles[idx].r;
-}
-
 function addVisionCircle() {
   if (!state.img || state.visionCircles.length >= state.maxVisionCircles) return;
+  const fixedR = getFixedVisionRadius(state.img);
   const base = state.visionCircles[state.visionCircles.length - 1] || {
     x: Math.round(state.img.width * 0.5),
     y: Math.round(state.img.height * 0.42),
-    r: 48
+    r: fixedR
   };
-  const offset = Math.max(36, base.r * 1.4);
-  const nextX = Math.min(state.img.width - base.r, Math.max(base.r, base.x + offset));
+  const r = state.isVisionSizeLocked ? fixedR : (base.r || fixedR);
+  const offset = Math.max(36, r * 1.4);
+  const nextX = Math.min(state.img.width - r, Math.max(r, base.x + offset));
   const nextY = base.y;
-  state.visionCircles.push({ x: nextX, y: nextY, r: base.r });
+  state.visionCircles.push({ x: nextX, y: nextY, r });
   state.selectedVisionIndex = state.visionCircles.length - 1;
   updateVisionCountUI();
-  syncVisionSizeSlider();
   draw();
 }
 
@@ -46,7 +44,6 @@ function removeVisionCircle() {
   state.visionCircles.pop();
   state.selectedVisionIndex = Math.max(0, Math.min(state.selectedVisionIndex, state.visionCircles.length - 1));
   updateVisionCountUI();
-  syncVisionSizeSlider();
   draw();
 }
 
