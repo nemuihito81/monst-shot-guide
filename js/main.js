@@ -166,7 +166,6 @@ function handlePointerDown(clientX, clientY) {
     const nearest = findNearestVisionIndex(pos.x, pos.y);
     if (nearest >= 0) {
       state.selectedVisionIndex = nearest;
-      syncVisionSizeSlider();
       state.visionCircles[nearest].x = Math.max(0, Math.min(state.img.width, Math.round(pos.x)));
       state.visionCircles[nearest].y = Math.max(0, Math.min(state.img.height, Math.round(pos.y)));
     }
@@ -417,15 +416,6 @@ function bindEvents() {
 
   document.getElementById("vbPlusBtn").addEventListener("click", addVisionCircle);
   document.getElementById("vbMinusBtn").addEventListener("click", removeVisionCircle);
-
-  dom.vbSizeSlider.addEventListener("input", (e) => {
-    const v = parseInt(e.target.value, 10);
-    if (state.visionCircles.length > 0) {
-      const idx = Math.max(0, Math.min(state.visionCircles.length - 1, state.selectedVisionIndex));
-      state.visionCircles[idx].r = v;
-      draw();
-    }
-  });
 
   document.getElementById("vbShowBoth").addEventListener("click", () => setVisionViewMode("both", "vbShowBoth"));
   document.getElementById("vbShowProjected").addEventListener("click", () => setVisionViewMode("projected", "vbShowProjected"));
