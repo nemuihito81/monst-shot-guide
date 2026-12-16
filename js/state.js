@@ -11,6 +11,7 @@ const state = {
   maxBounces: 5,
 
   // 反射モード用の敵当たり判定リスト [{ x, y, r }]
+  maxEnemyCircles: 30,
   enemyCircles: [],
   selectedEnemyIndex: -1,
   isEnemyEditMode: false,
@@ -42,6 +43,8 @@ const dom = {
   lockBtn: document.getElementById("lockBtn"),
   enemyFeatureCard: document.getElementById("enemyFeatureCard"),
   toggleEnemyEditBtn: document.getElementById("toggleEnemyEditBtn"),
+  addEnemyBtn: document.getElementById("addEnemyBtn"),
+  enemyCountVal: document.getElementById("enemyCountVal"),
   enemyRadiusSlider: document.getElementById("enemyRadiusSlider"),
   enemyRadiusVal: document.getElementById("enemyRadiusVal"),
   cannonToggleBtn: document.getElementById("cannonToggleBtn"),
