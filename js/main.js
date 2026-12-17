@@ -1,14 +1,43 @@
+function getSelectedEnemy() {
+  if (state.selectedEnemyIndex >= 0 && state.selectedEnemyIndex < state.enemyCircles.length) {
+    return state.enemyCircles[state.selectedEnemyIndex];
+  }
+  return null;
+}
+
 function updateEnemyCountUI() {
   if (dom.enemyCountVal) {
     dom.enemyCountVal.textContent = `${state.enemyCircles.length}`;
+  }
+  const targetLabel = document.getElementById("enemyTargetLabel");
+  const selected = getSelectedEnemy();
+  if (targetLabel) {
+    targetLabel.textContent = selected ? `敵 #${state.selectedEnemyIndex + 1} サイズ` : "新規敵サイズ";
   }
 }
 
 function syncEnemyRadiusSlider(r) {
   const clamped = Math.max(15, Math.min(140, Math.round(r)));
-  state.currentEnemyRadius = clamped;
   dom.enemyRadiusSlider.value = clamped;
   dom.enemyRadiusVal.textContent = `${clamped}`;
+  const selected = getSelectedEnemy();
+  if (selected) {
+    selected.r = clamped;
+  } else {
+    state.currentEnemyRadius = clamped;
+  }
+  updateEnemyCountUI();
+}
+
+function selectEnemyAt(idx) {
+  if (idx >= 0 && idx < state.enemyCircles.length) {
+    state.selectedEnemyIndex = idx;
+    syncEnemyRadiusSlider(state.enemyCircles[idx].r);
+  } else {
+    state.selectedEnemyIndex = -1;
+    syncEnemyRadiusSlider(state.currentEnemyRadius);
+  }
+  updateEnemyCountUI();
 }
 
 function addEnemyCircleAt(x, y, r = state.currentEnemyRadius) {
@@ -17,26 +46,26 @@ function addEnemyCircleAt(x, y, r = state.currentEnemyRadius) {
   const clampedX = Math.max(0, Math.min(state.img.width, x));
   const clampedY = Math.max(0, Math.min(state.img.height, y));
   state.enemyCircles.push({ x: clampedX, y: clampedY, r: clampedR });
-  state.selectedEnemyIndex = state.enemyCircles.length - 1;
-  updateEnemyCountUI();
-  syncEnemyRadiusSlider(clampedR);
+  state.currentEnemyRadius = clampedR;
+  selectEnemyAt(state.enemyCircles.length - 1);
   draw();
 }
 
 function addDefaultEnemyCircle() {
   if (!state.img || state.enemyCircles.length >= state.maxEnemyCircles) return;
   const { leftX, rightX, topY, bottomY } = getStageBounds();
-  const base = state.enemyCircles[state.enemyCircles.length - 1];
-  const step = Math.max(36, state.currentEnemyRadius * 1.4);
+  const base = getSelectedEnemy() || state.enemyCircles[state.enemyCircles.length - 1];
+  const r = base ? base.r : state.currentEnemyRadius;
+  const step = Math.max(36, r * 1.4);
 
   let cx = base ? base.x + step : (leftX + rightX) * 0.5;
   let cy = base ? base.y : (topY + bottomY) * 0.5;
 
-  if (cx > rightX - state.currentEnemyRadius) {
-    cx = leftX + state.currentEnemyRadius + ((state.enemyCircles.length % 4) * step);
-    cy = Math.min(bottomY - state.currentEnemyRadius, cy + step * 0.8);
+  if (cx > rightX - r) {
+    cx = leftX + r + ((state.enemyCircles.length % 4) * step);
+    cy = Math.min(bottomY - r, cy + step * 0.8);
   }
-  addEnemyCircleAt(cx, cy, state.currentEnemyRadius);
+  addEnemyCircleAt(cx, cy, r);
 }
 
 function detectEnemyCirclesFromImage(sourceImg) {
@@ -107,10 +136,9 @@ function loadImageFromSrc(src) {
     initVisionCircles(state.img);
 
     const defaultR = Math.max(24, Math.min(120, Math.round(state.img.width * 0.055)));
+    state.currentEnemyRadius = defaultR;
     state.enemyCircles = detectEnemyCirclesFromImage(state.img);
-    state.selectedEnemyIndex = state.enemyCircles.length > 0 ? state.enemyCircles.length - 1 : -1;
-    updateEnemyCountUI();
-    syncEnemyRadiusSlider(state.selectedEnemyIndex >= 0 ? state.enemyCircles[state.selectedEnemyIndex].r : defaultR);
+    selectEnemyAt(state.enemyCircles.length > 0 ? 0 : -1);
 
     state.isLocked = false;
     updateLockUI();
@@ -193,9 +221,20 @@ function getCanvasPos(clientX, clientY) {
   };
 }
 
+function findHitEnemyIndex(px, py) {
+  for (let i = state.enemyCircles.length - 1; i >= 0; i--) {
+    const c = state.enemyCircles[i];
+    if (Math.hypot(c.x - px, c.y - py) <= c.r * 1.15) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 let activeEnemyDragIndex = -1;
 let enemyDragMoved = false;
 let enemyPointerStart = { x: 0, y: 0 };
+let enemyDragOffset = { x: 0, y: 0 };
 
 function handlePointerDown(clientX, clientY) {
   if (!state.img) return;
@@ -212,30 +251,24 @@ function handlePointerDown(clientX, clientY) {
     return;
   }
 
-  if (!state.isReflect && state.isEnemyEditMode) {
-    const hitIdx = state.enemyCircles.findIndex((c) => Math.hypot(c.x - pos.x, c.y - pos.y) <= c.r * 1.15);
+  if (!state.isReflect) {
+    const hitIdx = findHitEnemyIndex(pos.x, pos.y);
     if (hitIdx >= 0) {
-      state.selectedEnemyIndex = hitIdx;
+      const target = state.enemyCircles[hitIdx];
+      selectEnemyAt(hitIdx);
       activeEnemyDragIndex = hitIdx;
       enemyDragMoved = false;
       enemyPointerStart = { x: pos.x, y: pos.y };
-      syncEnemyRadiusSlider(state.enemyCircles[hitIdx].r);
+      enemyDragOffset = { x: target.x - pos.x, y: target.y - pos.y };
       draw();
       return;
     }
 
     activeEnemyDragIndex = -1;
     enemyDragMoved = false;
-    addEnemyCircleAt(pos.x, pos.y, state.currentEnemyRadius);
-    return;
-  }
 
-  if (!state.isReflect && !state.isEnemyEditMode) {
-    const hitIdx = state.enemyCircles.findIndex((c) => Math.hypot(c.x - pos.x, c.y - pos.y) <= c.r * 1.15);
-    if (hitIdx >= 0) {
-      state.selectedEnemyIndex = hitIdx;
-      syncEnemyRadiusSlider(state.enemyCircles[hitIdx].r);
-      draw();
+    if (state.isEnemyEditMode) {
+      addEnemyCircleAt(pos.x, pos.y, state.currentEnemyRadius);
       return;
     }
   }
@@ -256,15 +289,15 @@ function handlePointerMove(clientX, clientY) {
   if (!state.img) return;
   const pos = getCanvasPos(clientX, clientY);
 
-  if (!state.isReflect && state.isEnemyEditMode) {
-    if (activeEnemyDragIndex >= 0 && state.enemyCircles[activeEnemyDragIndex]) {
-      if (Math.hypot(pos.x - enemyPointerStart.x, pos.y - enemyPointerStart.y) > 4) {
-        enemyDragMoved = true;
-      }
-      state.enemyCircles[activeEnemyDragIndex].x = Math.max(0, Math.min(state.img.width, pos.x));
-      state.enemyCircles[activeEnemyDragIndex].y = Math.max(0, Math.min(state.img.height, pos.y));
-      draw();
+  if (!state.isReflect && activeEnemyDragIndex >= 0 && state.enemyCircles[activeEnemyDragIndex]) {
+    if (Math.hypot(pos.x - enemyPointerStart.x, pos.y - enemyPointerStart.y) > 5) {
+      enemyDragMoved = true;
     }
+    const nextX = Math.max(0, Math.min(state.img.width, pos.x + enemyDragOffset.x));
+    const nextY = Math.max(0, Math.min(state.img.height, pos.y + enemyDragOffset.y));
+    state.enemyCircles[activeEnemyDragIndex].x = nextX;
+    state.enemyCircles[activeEnemyDragIndex].y = nextY;
+    draw();
     return;
   }
 
@@ -293,8 +326,8 @@ function handlePointerMove(clientX, clientY) {
 function handlePointerUp() {
   if (!state.isReflect && state.isEnemyEditMode && activeEnemyDragIndex >= 0 && !enemyDragMoved) {
     state.enemyCircles.splice(activeEnemyDragIndex, 1);
-    state.selectedEnemyIndex = state.enemyCircles.length > 0 ? state.enemyCircles.length - 1 : -1;
-    updateEnemyCountUI();
+    const nextIdx = state.enemyCircles.length > 0 ? Math.min(activeEnemyDragIndex, state.enemyCircles.length - 1) : -1;
+    selectEnemyAt(nextIdx);
     draw();
   }
   activeEnemyDragIndex = -1;
@@ -435,22 +468,14 @@ function bindEvents() {
 
   document.getElementById("clearEnemiesBtn").addEventListener("click", () => {
     state.enemyCircles = [];
-    state.selectedEnemyIndex = -1;
-    updateEnemyCountUI();
+    selectEnemyAt(-1);
     draw();
   });
 
   dom.enemyRadiusSlider.addEventListener("input", (e) => {
     const v = parseInt(e.target.value, 10);
-    state.currentEnemyRadius = v;
-    dom.enemyRadiusVal.textContent = `${v}`;
-    if (state.enemyCircles.length > 0) {
-      const targetIdx = state.selectedEnemyIndex >= 0 && state.selectedEnemyIndex < state.enemyCircles.length
-        ? state.selectedEnemyIndex
-        : state.enemyCircles.length - 1;
-      state.enemyCircles[targetIdx].r = v;
-      draw();
-    }
+    syncEnemyRadiusSlider(v);
+    draw();
   });
 
   dom.cannonToggleBtn.addEventListener("click", () => {
@@ -551,11 +576,7 @@ function bindEvents() {
     dom.ySlider.value = state.origin.y;
     initVisionCircles(state.img);
     state.enemyCircles = detectEnemyCirclesFromImage(state.img);
-    state.selectedEnemyIndex = state.enemyCircles.length > 0 ? state.enemyCircles.length - 1 : -1;
-    updateEnemyCountUI();
-    if (state.selectedEnemyIndex >= 0) {
-      syncEnemyRadiusSlider(state.enemyCircles[state.selectedEnemyIndex].r);
-    }
+    selectEnemyAt(state.enemyCircles.length > 0 ? 0 : -1);
     setAngle(270);
   });
 
