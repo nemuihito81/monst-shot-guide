@@ -177,15 +177,23 @@ function drawReflectMode(w, leftX, rightX, topY, bottomY, shotAngleDeg = state.a
 
 function drawEnemyCirclesOverlay(w) {
   ctx.save();
+  const fontSize = Math.max(12, Math.round(w * 0.02));
+  ctx.font = `bold ${fontSize}px sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
   state.enemyCircles.forEach((c, idx) => {
     const isSelected = idx === state.selectedEnemyIndex;
     ctx.beginPath();
     ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
-    ctx.strokeStyle = isSelected ? "rgba(250, 204, 21, 0.9)" : "rgba(244, 63, 94, 0.65)";
-    ctx.fillStyle = isSelected ? "rgba(250, 204, 21, 0.16)" : "rgba(244, 63, 94, 0.12)";
+    ctx.strokeStyle = isSelected ? "rgba(250, 204, 21, 0.95)" : "rgba(244, 63, 94, 0.68)";
+    ctx.fillStyle = isSelected ? "rgba(250, 204, 21, 0.18)" : "rgba(244, 63, 94, 0.12)";
     ctx.lineWidth = isSelected ? Math.max(3, w * 0.005) : Math.max(2, w * 0.003);
     ctx.fill();
     ctx.stroke();
+
+    ctx.fillStyle = isSelected ? "#facc15" : "#fda4af";
+    ctx.fillText(`#${idx + 1}`, c.x, c.y);
   });
   ctx.restore();
 }
