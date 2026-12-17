@@ -1,5 +1,5 @@
 function getFixedVisionRadius(sourceImg) {
-  return Math.max(20, Math.min(110, Math.round(sourceImg.width * 0.08)));
+  return Math.max(16, Math.min(88, Math.round(sourceImg.width * 0.08 * 0.8)));
 }
 
 function initVisionCircles(sourceImg) {
